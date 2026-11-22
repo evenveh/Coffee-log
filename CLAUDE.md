@@ -44,5 +44,7 @@ Vite · React 19 · TypeScript · Tailwind v4 · React Router 7 · TanStack Quer
 ## Environments
 Local dev (`.env.local`) and production use the **same** Supabase project. Anything created, deleted or migrated while testing affects the live app and everyone using it. Say so before running SQL or deleting data.
 
+The project (named `hobby-projects` in the Supabase dashboard) is **shared with Training Log** (`../Training-log`). It uses the same `auth.users` and `public.profiles` (same accounts), and keeps its own tables in the `training` schema. Don't touch `training.*` from here, and remember that changes to `profiles`, `handle_new_user` or auth settings affect both apps.
+
 ## Design ("Dial-in notebook")
 Theme tokens in `src/index.css` (light + dark via `prefers-color-scheme`). Crema is reserved for scores, the ratio, the primary button, focus and the highlighted series in a chart. The `num` utility (condensed, tabular Archivo) is the signature for recipes, scores and days off roast. Roast-level colours (`RoastSwatch`) carry information. Lists use hairline rows, not cards. Details in `.claude/rules/ui.md`.
