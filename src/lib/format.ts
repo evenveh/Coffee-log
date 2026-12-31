@@ -60,6 +60,12 @@ export function formatRatio(dose: number | null, out: number | null): string | n
   return `1:${(out / dose).toFixed(1)}`
 }
 
+// The mean of a list, or null when it's empty (0 / 0 would give NaN).
+export function average(values: number[]): number | null {
+  if (values.length === 0) return null
+  return values.reduce((sum, v) => sum + v, 0) / values.length
+}
+
 // 28 -> "28 s", 210 -> "3:30"
 export function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds} s`
