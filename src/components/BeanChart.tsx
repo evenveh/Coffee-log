@@ -1,4 +1,5 @@
 import { useState, type PointerEvent } from 'react'
+import { steps } from '../lib/chart'
 
 type Point = { setting: number; time: number }
 
@@ -23,6 +24,8 @@ const W = 340
 const H = 220
 const PAD = { top: 16, right: 12, bottom: 36, left: 36 }
 
+// Not shown anywhere right now: the bean page shows the actual shots instead (ShotChart). Kept so
+// this view can come back later.
 // One bean: estimated time to reach the target ratio at each grind setting, worked out from the flow
 // rate (g/s) of earlier shots (mine and my group's), one line per grinder.
 // The selected grinder is drawn in crema, others faint. Hand-drawn SVG: no chart library.
@@ -127,11 +130,4 @@ export default function BeanChart({ series, selectedId, targetTime, ratio, ideal
       )}
     </svg>
   )
-}
-
-// from, from + step, ... up to and including to (rounded, so 0.1 steps don't drift).
-function steps(from: number, to: number, step: number): number[] {
-  const out: number[] = []
-  for (let v = from; v <= to + 1e-9; v += step) out.push(Math.round(v * 100) / 100)
-  return out
 }

@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import BeanChart from '../components/BeanChart'
 import BeanThumb from '../components/BeanThumb'
 import DialInHint from '../components/DialInHint'
+import ShotChart from '../components/ShotChart'
 import { useBeans } from '../hooks/useBeans'
 import { useDialInBrews } from '../hooks/useBrews'
 import { useSignedUrls } from '../hooks/usePhotos'
-import { DEFAULT_TARGET, grinderProfile, settingStats, shotFlow, suggest, targetFlow, usualDose, type Suggestion } from '../lib/dialIn'
+import { DEFAULT_TARGET, grinderProfile, shotFlow, usualDose } from '../lib/dialIn'
+import { drinkInfo } from '../lib/drinkTypes'
 import { daysSince, parseNumber } from '../lib/format'
 import { BEAN_PHOTO_BUCKET, thumbPath } from '../lib/photos'
 import { inputClass, labelClass, listClass, pageTitle, secondaryButton, sectionTitle } from '../lib/styles'
@@ -17,7 +18,7 @@ export default function BeanDetail() {
   const { id } = useParams()
   const beans = useBeans()
   const brews = useDialInBrews()
-  const [picked, setPicked] = useState<string | null>(null) // grinder shown in crema
+  const [picked, setPicked] = useState<string | null>(null) // grinder shown in the chart
   // Find a setting: a dose and target time to plan the next shot with. Never saved; empty = default.
   const [plan, setPlan] = useState({ dose: '', time: '' })
   const bean = beans.data?.find((b) => b.id === id)
@@ -32,27 +33,29 @@ export default function BeanDetail() {
   const details = [bean.origin, bean.process?.toLowerCase()].filter(Boolean).join(', ')
   const days = bean.roast_date ? daysSince(bean.roast_date) : null
 
-  // Espresso shots with this bean (mine and my group's), newest first, scaled to its usual dose.
-  const shots = all.filter((b) => b.bean_id === bean.id && b.grinder_id && b.grind_setting != null && shotFlow(b) != null)
-  const dose = usualDose(shots)
+  // Espresso shots with this bean (mine and my group's), newest first. Filter brews take minutes,
+  // so they'd squash the time axis.
+  const shots = all.filter(
+    (b) => b.bean_id === bean.id && b.grinder_id && b.grind_setting != null && b.time_s && drinkInfo(b.drink_type).category === 'espresso',
+  )
+  // Find a setting works from flow, so its default dose comes from the shots that have a yield.
+  const dose = usualDose(shots.filter((b) => shotFlow(b) != null))
 
-  // One line per grinder, the most recently used first.
+  // One entry per grinder, the most recently used first. The shots are shown exactly as logged;
+  // the profile only tells which way the dial goes and how precisely it's logged.
   const grinderIds = [...new Set(shots.map((b) => b.grinder_id!))]
-  const lines = dose
-    ? grinderIds.map((grinderId) => {
-        const stats = settingStats(all, bean.id, grinderId, dose)
-        const profile = grinderProfile(all, grinderId, dose)
-        return {
-          id: grinderId,
-          name: shots.find((b) => b.grinder_id === grinderId)?.grinder?.name ?? 'Unknown grinder',
-          slope: profile.slope,
-          precision: profile.precision,
-          suggestion: suggest(stats, profile, targetFlow(DEFAULT_TARGET, dose)),
-          averages: stats.map((s) => ({ setting: s.setting, time: (dose * DEFAULT_TARGET.ratio) / s.flow, shots: s.shots })),
-        }
-      })
-    : []
-  const selected = lines.find((l) => l.id === picked) ?? lines[0]
+  const grinders = grinderIds.map((grinderId) => {
+    const own = shots.filter((b) => b.grinder_id === grinderId)
+    const profile = grinderProfile(all, grinderId, dose ?? 18)
+    return {
+      id: grinderId,
+      name: own[0].grinder?.name ?? 'Unknown grinder',
+      coarserIsHigher: profile.slope ? profile.slope > 0 : null,
+      precision: profile.precision,
+      shots: own.map((b) => ({ setting: b.grind_setting!, time: b.time_s!, dose: b.dose_g })),
+    }
+  })
+  const selected = grinders.find((g) => g.id === picked) ?? grinders[0]
 
   return (
     <article className="flex flex-col gap-6">
@@ -85,27 +88,19 @@ export default function BeanDetail() {
         <section className="flex flex-col gap-3 border-t border-line pt-5">
           <div>
             <h2 className={sectionTitle}>Grind profile</h2>
-            {/* The chart's times depend on the ratio and dose, so say which. */}
-            <p className="text-sm text-muted">Estimated time for a 1:{DEFAULT_TARGET.ratio} shot at {dose} g, based on the flow rates of earlier shots</p>
+            <p className="text-sm text-muted">Brew time at each grind setting. Tap a shot to see its dose.</p>
           </div>
-          <BeanChart
-            series={lines}
-            selectedId={selected.id}
-            targetTime={DEFAULT_TARGET.time_s}
-            ratio={DEFAULT_TARGET.ratio}
-            ideal={selected.suggestion && selected.suggestion.kind !== 'direction' ? selected.suggestion.setting : null}
-            coarserIsHigher={selected.slope ? selected.slope > 0 : null}
-            precision={selected.precision}
-          />
+          {/* key: a new grinder gets a fresh chart, so no label from the last one stays open. */}
+          <ShotChart key={selected.id} shots={selected.shots} coarserIsHigher={selected.coarserIsHigher} precision={selected.precision} />
 
           <ul className={listClass}>
-            {lines.map((l) => (
-              <li key={l.id}>
-                {/* The rows double as the chart's legend: the line key matches how the grinder is drawn. */}
-                <button onClick={() => setPicked(l.id)} aria-pressed={l.id === selected.id} className="flex min-h-11 w-full items-center gap-3 py-1 text-left">
-                  <span className={`h-0.5 w-4 shrink-0 rounded-full ${l.id === selected.id ? 'bg-crema' : 'bg-muted opacity-35'}`} />
-                  <span className={`flex-1 ${l.id === selected.id ? 'font-semibold' : ''}`}>{l.name}</span>
-                  <span className="num text-xl">{landing(l.suggestion)}</span>
+            {grinders.map((g) => (
+              <li key={g.id}>
+                {/* The rows pick which grinder the chart shows. */}
+                <button onClick={() => setPicked(g.id)} aria-pressed={g.id === selected.id} className="flex min-h-11 w-full items-center gap-3 py-1 text-left">
+                  <span className={`size-2 shrink-0 rounded-full ${g.id === selected.id ? 'bg-crema' : 'bg-muted opacity-35'}`} />
+                  <span className={`flex-1 ${g.id === selected.id ? 'font-semibold' : ''}`}>{g.name}</span>
+                  <span className="text-sm text-muted">{g.shots.length} {g.shots.length === 1 ? 'shot' : 'shots'}</span>
                 </button>
               </li>
             ))}
@@ -144,10 +139,4 @@ function PlanField(props: { id: string; label: string; value: string; max: numbe
       <input id={props.id} inputMode="decimal" value={props.value} onChange={change} placeholder={props.placeholder} className={`${inputClass} num text-xl`} />
     </div>
   )
-}
-
-// The setting to aim for, or which way to go when we can't say how far yet.
-function landing(s: Suggestion | null): string {
-  if (!s) return '–'
-  return s.kind === 'direction' ? s.direction : String(s.setting)
 }

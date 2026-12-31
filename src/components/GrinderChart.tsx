@@ -1,4 +1,5 @@
 import { useState, type PointerEvent } from 'react'
+import { steps } from '../lib/chart'
 
 export type ChartSeries = {
   id: string
@@ -97,11 +98,4 @@ export default function GrinderChart({ series, selectedId, coarserIsHigher }: Pr
       )}
     </svg>
   )
-}
-
-// from, from + step, ... up to and including to (rounded, so 0.1 steps don't drift).
-function steps(from: number, to: number, step: number): number[] {
-  const out: number[] = []
-  for (let v = from; v <= to + 1e-9; v += step) out.push(Math.round(v * 100) / 100)
-  return out
 }
