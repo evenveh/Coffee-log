@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react'
 import { steps } from '../lib/chart'
+import { average } from '../lib/format'
 
 export type Shot = { setting: number; time: number; dose: number | null }
 
@@ -15,8 +16,8 @@ const H = 220
 const PAD = { top: 16, right: 12, bottom: 36, left: 36 }
 const REACH = 24 // how far from a point a tap still counts
 
-// Every shot as it was logged: brew time against grind setting, one dot per shot. Nothing is
-// averaged or scaled. Tap a dot for its dose. Hand-drawn SVG: no chart library.
+// Every shot as it was logged: brew time against grind setting, one dot per shot, never
+// scaled. The line runs through the average time at each setting. Tap a dot for its dose. Hand-drawn SVG: no chart library.
 export default function ShotChart({ shots, coarserIsHigher, precision }: Props) {
   const [active, setActive] = useState<string | null>(null) // key of the dot that shows its label
   if (shots.length === 0) return null
@@ -29,6 +30,12 @@ export default function ShotChart({ shots, coarserIsHigher, precision }: Props) 
     if (s.dose != null && !dot.doses.includes(s.dose)) dot.doses.push(s.dose)
     dots.set(key, dot)
   }
+
+  // The line: one point per setting, at the average of its logged times. Joining every dot instead
+  // would zigzag up and down wherever a setting has several shots.
+  const line = [...new Set(shots.map((s) => s.setting))]
+    .sort((a, b) => a - b)
+    .map((setting) => ({ setting, time: average(shots.filter((s) => s.setting === setting).map((s) => s.time))! }))
 
   // Scales: setting -> x, seconds -> y (slower shots higher up). A little air at both ends of x.
   const settings = shots.map((s) => s.setting)
@@ -96,6 +103,14 @@ export default function ShotChart({ shots, coarserIsHigher, precision }: Props) 
         </>
       )}
 
+      <polyline
+        points={line.map((p) => `${x(p.setting)},${y(p.time)}`).join(' ')}
+        fill="none"
+        className="stroke-crema opacity-60"
+        strokeWidth={2}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
       {[...dots].map(([key, d]) => (
         <circle key={key} cx={x(d.setting)} cy={y(d.time)} r={4.5} className="fill-crema stroke-bg" strokeWidth={1.5} />
       ))}

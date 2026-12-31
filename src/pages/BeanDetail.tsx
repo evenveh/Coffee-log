@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import BeanThumb from '../components/BeanThumb'
 import DialInHint from '../components/DialInHint'
+import Score from '../components/Score'
 import ShotChart from '../components/ShotChart'
 import { useBeans } from '../hooks/useBeans'
 import { useDialInBrews } from '../hooks/useBrews'
 import { useSignedUrls } from '../hooks/usePhotos'
-import { DEFAULT_TARGET, grinderProfile, shotFlow, usualDose } from '../lib/dialIn'
+import { DEFAULT_TARGET, grinderProfile, roundTo, shotFlow, usualDose } from '../lib/dialIn'
 import { drinkInfo } from '../lib/drinkTypes'
-import { daysSince, parseNumber } from '../lib/format'
+import { average, daysSince, parseNumber } from '../lib/format'
 import { BEAN_PHOTO_BUCKET, thumbPath } from '../lib/photos'
 import { inputClass, labelClass, listClass, pageTitle, secondaryButton, sectionTitle } from '../lib/styles'
 
@@ -32,6 +33,9 @@ export default function BeanDetail() {
   // "Ethiopia, washed": a plain phrase instead of dot-separated fragments, as in the bean list.
   const details = [bean.origin, bean.process?.toLowerCase()].filter(Boolean).join(', ')
   const days = bean.roast_date ? daysSince(bean.roast_date) : null
+
+  // Every rated brew of this bean counts, whatever the drink, mine and my group's. Unrated ones are skipped.
+  const rating = average(all.flatMap((b) => (b.bean_id === bean.id && b.rating_overall !== null ? [b.rating_overall] : [])))
 
   // Espresso shots with this bean (mine and my group's), newest first. Filter brews take minutes,
   // so they'd squash the time axis.
@@ -71,12 +75,20 @@ export default function BeanDetail() {
             </p>
           )}
         </div>
-        {days !== null && (
-          <p className="flex shrink-0 flex-col items-end">
-            <span className="num text-3xl leading-none">{days}</span>
-            <span className="text-xs text-muted">days off roast</span>
-          </p>
-        )}
+        <div className="flex shrink-0 flex-col items-end gap-3">
+          {days !== null && (
+            <p className="flex flex-col items-end">
+              <span className="num text-3xl leading-none">{days}</span>
+              <span className="text-xs text-muted">days off roast</span>
+            </p>
+          )}
+          {rating !== null && (
+            <p className="flex flex-col items-end gap-1">
+              <Score value={roundTo(rating, 1)} />
+              <span className="text-xs text-muted">average rating</span>
+            </p>
+          )}
+        </div>
       </div>
 
       {bean.notes && <p className="whitespace-pre-line">{bean.notes}</p>}
@@ -88,7 +100,7 @@ export default function BeanDetail() {
         <section className="flex flex-col gap-3 border-t border-line pt-5">
           <div>
             <h2 className={sectionTitle}>Grind profile</h2>
-            <p className="text-sm text-muted">Brew time at each grind setting. Tap a shot to see its dose.</p>
+            <p className="text-sm text-muted">Brew time at each grind setting.</p>
           </div>
           {/* key: a new grinder gets a fresh chart, so no label from the last one stays open. */}
           <ShotChart key={selected.id} shots={selected.shots} coarserIsHigher={selected.coarserIsHigher} precision={selected.precision} />
